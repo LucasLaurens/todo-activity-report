@@ -33,7 +33,7 @@ Il ne réclame que deux choses :
 | `SHA256SUMS` | empreintes des 4 binaires |
 
 Chaque tag pousse ces fichiers dans une **Release GitHub** (voir [ci.md](ci.md#build--release-sur-tag)).
-Dernière release : **v1.3.1** — liste complète sur
+Dernière release : **v1.4.0** — liste complète sur
 [la page des Releases](https://github.com/LucasLaurens/todo-activity-report/releases).
 
 ### Télécharger et installer
@@ -41,7 +41,7 @@ Dernière release : **v1.3.1** — liste complète sur
 Le dépôt est public : aucune authentification, `curl` suffit.
 
 ```bash
-TAG=v1.3.1                    # tag visé
+TAG=v1.4.0                    # tag visé
 TARGET=darwin-arm64           # ou darwin-amd64, linux-amd64, linux-arm64
 
 # 1. binaire + empreintes, sous leur nom de publication
@@ -95,7 +95,7 @@ shasum: SHA256SUMS: no file was verified          # exit 1
 ### Savoir quelle version on a
 
 ```bash
-todo-activity-report --version     # → todo-activity-report v1.3.1
+todo-activity-report --version     # → todo-activity-report v1.4.0
 ```
 
 Le tag est injecté à la compilation par le job `release`
@@ -158,7 +158,7 @@ Ajouter `-X main.version=<tag>` pour que `--version` annonce autre chose que `de
 Remplacer le binaire, le `.env` reste en place :
 
 ```bash
-TAG=v1.3.1                    # tag visé
+TAG=v1.4.0                    # tag visé
 TARGET=darwin-arm64
 BASE="https://github.com/LucasLaurens/todo-activity-report/releases/download/$TAG"
 curl -fsSLO "$BASE/todo-activity-report-$TARGET" -O "$BASE/SHA256SUMS"

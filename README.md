@@ -31,7 +31,7 @@ directement depuis le tracker (Jira fourni).
 Aucun prérequis : le dépôt est public, `curl` suffit.
 
 ```bash
-TAG=v1.3.1
+TAG=v1.4.0
 TARGET=darwin-arm64     # darwin-amd64 (Mac Intel), linux-amd64, linux-arm64
 
 BASE="https://github.com/LucasLaurens/todo-activity-report/releases/download/$TAG"

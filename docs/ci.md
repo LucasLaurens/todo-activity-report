@@ -78,7 +78,7 @@ Si la CI est indisponible (ce fut le cas des v1.3.0 et v1.3.1, quand Actions ét
 reproduit le job à la main, puis on publie avec `gh` :
 
 ```bash
-TAG=v1.3.1
+TAG=v1.4.0
 for target in darwin-arm64 darwin-amd64 linux-amd64 linux-arm64; do
   CGO_ENABLED=0 GOOS="${target%-*}" GOARCH="${target#*-}" \
     go build -trimpath -ldflags="-s -w -X main.version=$TAG" \

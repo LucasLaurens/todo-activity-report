@@ -87,9 +87,10 @@ Aucune dépendance Go tierce : stdlib uniquement.
 - [ ] Sortie terminal uniquement (pas de JSON/CSV export).
 - [ ] Ne plus installer la **v1.2.0** : compilée en Go 1.22.12, elle embarque 63 vulnérabilités
   stdlib connues (`govulncheck -mode=binary`). Les **v1.3.0** et **v1.3.1** (go1.26.10) n'en ont aucune ; la v1.3.1 ajoute les durcissements de faible gravité.
-- [ ] Les binaires v1.3.0 et v1.3.1 ont été compilés en local (Actions alors bloquées par la
+- [x] Les binaires v1.3.0 et v1.3.1 ont été compilés en local (Actions alors bloquées par la
   facturation), avec les commandes exactes du job `release`. Depuis le passage du dépôt en
-  public, la CI tourne sur Actions ; le job `release` reste à voir tourner au prochain tag.
+  public, la CI tourne sur Actions : la **v1.4.0** est la première release publiée par le job
+  `release` (4 binaires + `SHA256SUMS`, empreintes vérifiées).
 - [ ] Pas de Homebrew tap / installeur : le binaire se télécharge à la main depuis la Release
   (`curl`, sans authentification : le dépôt est public) — voir [install.md](install.md).
 
