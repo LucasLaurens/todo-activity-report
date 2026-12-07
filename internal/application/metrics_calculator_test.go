@@ -231,3 +231,47 @@ func TestCalculateOrdersStatusBreakdownBlockersFirst(t *testing.T) {
 		}
 	}
 }
+
+func TestCalculateSplitsTheLoggedTimeByRole(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	tasks := []domain.Task{
+		testsupport.NewTask().WithKey("HT-1").WithTimeSpentHours(3).Build(),
+		testsupport.NewTask().WithKey("HT-2").WithTimeSpentHours(1).WithRole(domain.RoleReview).Build(),
+		testsupport.NewTask().WithKey("HT-3").WithTimeSpentHours(0).WithRole(domain.RoleReview).Build(),
+	}
+
+	// Act
+	metrics := application.NewMetricsCalculator().Calculate(tasks, wholeMay(t))
+
+	// Assert
+	expected := []domain.RoleTime{
+		{Role: domain.RoleDevelopment, Tasks: 1, TimeSpent: domain.NewTimeSpent(3 * 3600)},
+		{Role: domain.RoleReview, Tasks: 2, TimeSpent: domain.NewTimeSpent(1 * 3600)},
+	}
+	for i, want := range expected {
+		got := metrics.ByRole[i]
+		if got.Role != want.Role || got.Tasks != want.Tasks || got.TimeSpent.Seconds() != want.TimeSpent.Seconds() {
+			t.Fatalf("role %d: expected %+v, got %+v", i, want, got)
+		}
+	}
+}
+
+// The reviewed tickets belong to other people: listing their assignees under
+// "Par personne" would credit the selection's review time to them.
+func TestCalculateGroupsByAssigneeOnTheSelectionOwnTickets(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	tasks := []domain.Task{
+		testsupport.NewTask().WithKey("HT-1").WithAssignee("Ada").Build(),
+		testsupport.NewTask().WithKey("HT-2").WithAssignee("Grace").WithRole(domain.RoleReview).Build(),
+	}
+
+	// Act
+	metrics := application.NewMetricsCalculator().Calculate(tasks, wholeMay(t))
+
+	// Assert
+	if len(metrics.ByAssignee) != 1 || metrics.ByAssignee[0].Assignee != "Ada" {
+		t.Fatalf("expected Ada only, got %+v", metrics.ByAssignee)
+	}
+}

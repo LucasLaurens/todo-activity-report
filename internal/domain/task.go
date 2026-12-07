@@ -8,18 +8,21 @@ import (
 // Task is a ticket processed during the reported period, whatever its status:
 // time logged on it or its status moved (or, with --touched, any update).
 type Task struct {
-	Key        string
-	Summary    string
-	Assignee   string
-	Type       string
-	Priority   string
-	Status     string
-	RootCause  string
-	Correction string
-	CreatedAt  time.Time
-	ResolvedAt Optional[time.Time]
-	TimeSpent  TimeSpent
-	Comments   []Comment
+	Key      string
+	Summary  string
+	Assignee string
+	// AssigneeAccountID is empty when nobody is assigned.
+	AssigneeAccountID string
+	Type              string
+	Priority          string
+	Status            string
+	RootCause         string
+	Correction        string
+	CreatedAt         time.Time
+	ResolvedAt        Optional[time.Time]
+	TimeSpent         TimeSpent
+	Comments          []Comment
+	Role              Role
 }
 
 // Comment is a discussion entry attached to a ticket, kept as plain text so the
@@ -48,6 +51,21 @@ func (t Task) ResolutionDuration() Optional[time.Duration] {
 		return None[time.Duration]()
 	}
 	return Some(resolvedAt.Sub(t.CreatedAt))
+}
+
+// ClassifyFor reads a ticket as review when it belongs to someone outside the
+// selection: on a board where the assignee stays the developer through code
+// review, time logged on another person's ticket is reviewing their work. An
+// unassigned ticket has no other owner.
+func (t Task) ClassifyFor(selection Selection) Role {
+	if selection.IsEmpty() || t.AssigneeAccountID == "" || selection.Includes(t.AssigneeAccountID) {
+		return RoleDevelopment
+	}
+	return RoleReview
+}
+
+func (t Task) IsReview() bool {
+	return t.Role == RoleReview
 }
 
 func (t Task) HasRootCause() bool {

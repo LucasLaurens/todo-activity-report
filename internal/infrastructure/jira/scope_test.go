@@ -54,3 +54,36 @@ func TestFetchTasksWidensToEveryUpdateWhenAsked(t *testing.T) {
 		t.Fatalf("expected the worklog clause to remain, got %q", jql)
 	}
 }
+
+// A reviewer logs time or moves the status on a ticket assigned to someone
+// else: the person's report must find it, not only the tickets they own.
+func TestFetchTasksAlsoFindsTheirWorkOnOtherPeopleTickets(t *testing.T) {
+	t.Parallel()
+	// Act
+	jql := captureJQL(t, domain.Query{Project: "ACME", Assignees: []string{"712020:ada"}, Period: newPeriod(t)})
+
+	// Assert
+	for _, expected := range []string{
+		`assignee in ("712020:ada")`,
+		`(worklogAuthor in ("712020:ada") AND worklogDate >= "2026-05-01" AND worklogDate <= "2026-05-31")`,
+		`(status CHANGED BY "712020:ada" DURING ("2026-05-01 00:00", "2026-05-31 23:59"))`,
+	} {
+		if !strings.Contains(jql, expected) {
+			t.Fatalf("expected JQL to contain %q, got %q", expected, jql)
+		}
+	}
+	if strings.Contains(jql, "updatedBy") {
+		t.Fatalf("expected no updatedBy clause without --touched, got %q", jql)
+	}
+}
+
+func TestFetchTasksFindsTheirUpdatesOnOtherPeopleTicketsWhenTouched(t *testing.T) {
+	t.Parallel()
+	// Act
+	jql := captureJQL(t, domain.Query{Project: "ACME", Assignees: []string{"712020:ada"}, Period: newPeriod(t), IncludeTouched: true})
+
+	// Assert
+	if !strings.Contains(jql, `issue in updatedBy("712020:ada", "2026-05-01", "2026-05-31")`) {
+		t.Fatalf("expected the updatedBy clause, got %q", jql)
+	}
+}

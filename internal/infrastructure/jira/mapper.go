@@ -48,18 +48,19 @@ func toTask(dto issueDTO, mapping fieldMapping) (domain.Task, error) {
 	// Every string below is tracker-controlled text about to be printed on a
 	// terminal: sanitize on ingress so no escape sequence ever reaches it.
 	return domain.Task{
-		Key:        sanitize.Printable(dto.Key),
-		Summary:    sanitize.Printable(fields.Summary),
-		Assignee:   sanitize.Printable(displayName(fields.Assignee)),
-		Type:       sanitize.Printable(fields.IssueType.Name),
-		Priority:   sanitize.Printable(priorityName(fields.Priority)),
-		Status:     sanitize.Printable(fields.Status.Name),
-		RootCause:  rootCause,
-		Correction: correction,
-		CreatedAt:  createdAt,
-		ResolvedAt: parseOptionalTime(fields.ResolutionDate),
-		TimeSpent:  domain.NewTimeSpent(effectiveTimeSpent(fields)),
-		Comments:   toComments(fields.Comment),
+		Key:               sanitize.Printable(dto.Key),
+		Summary:           sanitize.Printable(fields.Summary),
+		Assignee:          sanitize.Printable(displayName(fields.Assignee)),
+		AssigneeAccountID: accountID(fields.Assignee),
+		Type:              sanitize.Printable(fields.IssueType.Name),
+		Priority:          sanitize.Printable(priorityName(fields.Priority)),
+		Status:            sanitize.Printable(fields.Status.Name),
+		RootCause:         rootCause,
+		Correction:        correction,
+		CreatedAt:         createdAt,
+		ResolvedAt:        parseOptionalTime(fields.ResolutionDate),
+		TimeSpent:         domain.NewTimeSpent(effectiveTimeSpent(fields)),
+		Comments:          toComments(fields.Comment),
 	}, nil
 }
 
@@ -88,6 +89,13 @@ func toComments(field *commentField) []domain.Comment {
 		comments = append(comments, domain.Comment{Author: sanitize.Printable(displayName(entry.Author)), Body: body})
 	}
 	return comments
+}
+
+func accountID(value *jiraUser) string {
+	if value == nil {
+		return ""
+	}
+	return value.AccountID
 }
 
 func displayName(value *jiraUser) string {

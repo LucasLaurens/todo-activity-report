@@ -46,6 +46,7 @@ func (s ReportService) Generate(ctx context.Context, query domain.Query) (domain
 		return domain.Report{}, fmt.Errorf("fetch tasks: %w", err)
 	}
 
+	classifyRoles(tasks, domain.NewSelection(resolved))
 	sortByAttention(tasks)
 
 	s.progress.Stage(ports.StageMetrics)
@@ -82,13 +83,20 @@ func (s ReportService) resolveAssignees(ctx context.Context, terms []string) ([]
 	return resolved, nil
 }
 
+func classifyRoles(tasks []domain.Task, selection domain.Selection) {
+	for i := range tasks {
+		tasks[i].Role = tasks[i].ClassifyFor(selection)
+	}
+}
+
 type rankedTask struct {
 	rank int
 	task domain.Task
 }
 
-// sortByAttention puts what blocks first, then what is moving, what shipped,
-// what is not started and last what was abandoned. The ticket key breaks ties
+// sortByAttention lists the selection's own tickets before the ones they
+// reviewed, then puts what blocks first, what is moving, what shipped, what is
+// not started and last what was abandoned. The ticket key breaks ties
 // so the report — and the prompt built from it — stays reproducible. Each rank
 // is computed once up front: StatusKind scans the comments, too costly to
 // repeat on every comparison.
@@ -99,6 +107,9 @@ func sortByAttention(tasks []domain.Task) {
 		ranked[i] = rankedTask{rank: task.StatusKind().AttentionRank(), task: task}
 	}
 	sort.Slice(ranked, func(i, j int) bool {
+		if ranked[i].task.Role != ranked[j].task.Role {
+			return ranked[i].task.Role < ranked[j].task.Role
+		}
 		if ranked[i].rank != ranked[j].rank {
 			return ranked[i].rank < ranked[j].rank
 		}

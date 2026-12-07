@@ -171,3 +171,32 @@ func TestGenerateReadsBlockingTicketsFirst(t *testing.T) {
 		}
 	}
 }
+
+func TestGenerateReadsOtherPeopleTicketsAsReview(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	own := testsupport.NewTask().WithKey("HT-1").WithAssigneeAccountID("712020:ada").WithTimeSpentHours(3).Build()
+	reviewed := testsupport.NewTask().WithKey("HT-2").WithAssigneeAccountID("712020:grace").WithTimeSpentHours(1).Build()
+	provider := testsupport.NewInMemoryTaskProvider(own, reviewed)
+	resolver := testsupport.NewInMemoryUserResolver(map[string]string{"Ada": "712020:ada"})
+	service := application.NewReportService(provider, resolver, testsupport.NewSilentSummarizer(), testsupport.NewRecordingProgress())
+	query := domain.Query{Project: "ACME", Assignees: []string{"Ada"}, Period: wholeMay(t)}
+
+	// Act
+	report, err := service.Generate(context.Background(), query)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	roles := map[string]domain.Role{}
+	for _, task := range report.Tasks {
+		roles[task.Key] = task.Role
+	}
+	if roles["HT-1"] != domain.RoleDevelopment || roles["HT-2"] != domain.RoleReview {
+		t.Fatalf("expected HT-1 development and HT-2 review, got %v", roles)
+	}
+	if report.Tasks[0].Key != "HT-1" {
+		t.Fatalf("expected own work listed before review, got %s first", report.Tasks[0].Key)
+	}
+}

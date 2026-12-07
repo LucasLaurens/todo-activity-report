@@ -49,5 +49,6 @@ type namedValue struct {
 // jiraUser is a person as Jira shows one: the assignee of an issue or the
 // author of a comment.
 type jiraUser struct {
+	AccountID   string `json:"accountId"`
 	DisplayName string `json:"displayName"`
 }

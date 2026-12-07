@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -114,26 +115,48 @@ func (r Renderer) renderOverview(report domain.Report) {
 	r.table(func(w io.Writer) {
 		fmt.Fprintf(w, "%s%s\t%d\n", plainPrefix, r.t.T("total_tasks"), m.TotalTasks)
 		fmt.Fprintf(w, "%s%s\t%d (%.0f%%)\n", plainPrefix, r.t.T("resolved"), m.ResolvedTasks, m.ResolutionRate()*percentPerUnit)
-		fmt.Fprintf(w, "%s%s\t%s\n", plainPrefix, r.timeLoggedLabel(report), m.TotalTimeSpent)
+		fmt.Fprintf(w, "%s%s\t%s\n", plainPrefix, r.t.T("time_logged"), m.TotalTimeSpent)
+		if hasReview(report) {
+			for _, entry := range m.ByRole {
+				fmt.Fprintf(w, "%s%s\t%s (%.0f%%)\n", groupedPrefix, r.t.T(roleKey("time_of_role", entry.Role)),
+					entry.TimeSpent, entry.TimeSpent.ShareOf(m.TotalTimeSpent)*percentPerUnit)
+			}
+		}
 		fmt.Fprintf(w, "%s%s\t%s\n", plainPrefix, r.t.T("avg_per_task"), m.AvgTimeSpent)
 		fmt.Fprintf(w, "%s%s\t%s\n", plainPrefix, r.t.T("mttr"), r.formatMTTR(m.MTTR))
 	})
 }
 
-// timeLoggedLabel names what the total actually covers. Targeting people filters
-// twice — the tickets assigned to them, then their own worklogs — so the figure
-// is their time *as assignee*, not every minute they logged that day.
-func (r Renderer) timeLoggedLabel(report domain.Report) string {
-	if !report.HasAssigneeFilter() {
-		return r.t.T("time_logged")
+// hasReview tells whether the selection worked on someone else's ticket: only
+// then does splitting the report by role say anything.
+func hasReview(report domain.Report) bool {
+	for _, entry := range report.Metrics.ByRole {
+		if entry.Role == domain.RoleReview && entry.Tasks > 0 {
+			return true
+		}
 	}
-	return r.t.T("time_logged_as_assignee")
+	return false
 }
 
-// renderTimeScopeNote spells out what the assignee filter leaves out, since a
-// missing worklog is invisible by definition.
+// roleKey builds the message key of a role-specific label.
+func roleKey(prefix string, role domain.Role) string {
+	return prefix + "_" + strconv.Itoa(int(role))
+}
+
+// roleHeader reads "Développement · 12 tickets · 5h 00m", the same on the
+// time breakdown and on the ticket list.
+func (r Renderer) roleHeader(group domain.RoleTime) string {
+	countKey := "ticket_count_many"
+	if group.Tasks == 1 {
+		countKey = "ticket_count_one"
+	}
+	return fmt.Sprintf("%s · %s · %s", r.t.T(roleKey("role", group.Role)), r.t.T(countKey, group.Tasks), group.TimeSpent)
+}
+
+// renderTimeScopeNote spells out the rule behind "review", which the reader
+// cannot see in the tracker.
 func (r Renderer) renderTimeScopeNote(report domain.Report) {
-	if !report.HasAssigneeFilter() || report.Metrics.TotalTimeSpent.IsZero() {
+	if !hasReview(report) {
 		return
 	}
 	r.renderIndented(r.t.T("time_scope_note"))
@@ -151,22 +174,92 @@ func (r Renderer) renderTimeBreakdown(report domain.Report) {
 	shown, hidden := window(breakdown, r.opts.TaskLimit)
 	// A row carries no status text, so it is painted from its own ticket's
 	// status: colouring by keywords would read the summary instead.
+	if !hasReview(report) {
+		r.renderBreakdownRows(alignedRows(shown, shown), plainPrefix)
+		r.renderHiddenCount(hidden)
+		r.renderUntimedCount(plainPrefix, report.Metrics.UntimedTasks)
+		return
+	}
+	// Grouped like an activity page: each role under its header, with the
+	// tickets it touched without logging time counted at its foot.
+	for index, group := range report.Metrics.ByRole {
+		if group.Tasks == 0 {
+			continue
+		}
+		separator := ""
+		if index > 0 {
+			separator = "\n"
+		}
+		r.printf("%s%s%s\n", separator, plainPrefix, r.roleHeader(group))
+		r.renderBreakdownRows(alignedRows(rowsOfRole(shown, group.Role), shown), groupedPrefix)
+		r.renderUntimedCount(groupedPrefix, group.Tasks-len(rowsOfRole(breakdown, group.Role)))
+	}
+	r.renderHiddenCount(hidden)
+}
+
+// groupedPrefix indents a role's rows under its header.
+const groupedPrefix = plainPrefix + plainPrefix
+
+// renderBreakdownRows paints each row from its own ticket's status: a row
+// carries no status text, so colouring by keywords would read the summary.
+func (r Renderer) renderBreakdownRows(rows []breakdownRow, prefix string) {
 	paint := func(row int, line string) string {
-		return r.paintWith(line, statusColor(shown[row].Status))
+		return r.paintWith(line, statusColor(rows[row].entry.Status))
 	}
 	r.paintedTable(paint, func(w io.Writer) {
-		for _, entry := range shown {
+		for _, row := range rows {
 			fmt.Fprintf(w, "%s%s\t%s\t%3.0f%%\t%s\n",
-				plainPrefix, entry.Key, entry.TimeSpent, entry.Share*percentPerUnit, r.clip(entry.Summary, breakdownSummaryLength))
+				prefix, row.key, row.time, row.entry.Share*percentPerUnit, r.clip(row.entry.Summary, breakdownSummaryLength))
 		}
 	})
+}
+
+// breakdownRow is a breakdown entry with its key and time padded to a shared
+// width: each group is its own table, and the columns must still line up.
+type breakdownRow struct {
+	entry domain.TaskTime
+	key   string
+	time  string
+}
+
+// alignedRows pads rows to the widest key and time of all, the rows shown in
+// every group. O(n) time and space.
+func alignedRows(rows, all []domain.TaskTime) []breakdownRow {
+	keyWidth, timeWidth := 0, 0
+	for _, entry := range all {
+		keyWidth = max(keyWidth, utf8.RuneCountInString(entry.Key))
+		timeWidth = max(timeWidth, utf8.RuneCountInString(entry.TimeSpent.String()))
+	}
+	aligned := make([]breakdownRow, 0, len(rows))
+	for _, entry := range rows {
+		aligned = append(aligned, breakdownRow{
+			entry: entry,
+			key:   fmt.Sprintf("%-*s", keyWidth, entry.Key),
+			time:  fmt.Sprintf("%-*s", timeWidth, entry.TimeSpent),
+		})
+	}
+	return aligned
+}
+
+// rowsOfRole keeps the breakdown rows of one role, in their ranked order.
+// O(n) time and space.
+func rowsOfRole(rows []domain.TaskTime, role domain.Role) []domain.TaskTime {
+	kept := make([]domain.TaskTime, 0, len(rows))
+	for _, row := range rows {
+		if row.Role == role {
+			kept = append(kept, row)
+		}
+	}
+	return kept
+}
+
+func (r Renderer) renderHiddenCount(hidden int) {
 	if hidden > 0 {
 		r.printf("%s%s\n", plainPrefix, r.t.T("more_hidden", hidden))
 	}
-	r.renderUntimedCount(report.Metrics.UntimedTasks)
 }
 
-func (r Renderer) renderUntimedCount(untimed int) {
+func (r Renderer) renderUntimedCount(prefix string, untimed int) {
 	if untimed == 0 {
 		return
 	}
@@ -174,7 +267,7 @@ func (r Renderer) renderUntimedCount(untimed int) {
 	if untimed == 1 {
 		key = "untimed_tasks_one"
 	}
-	r.printf("%s%s\n", plainPrefix, r.t.T(key, untimed))
+	r.printf("%s%s\n", prefix, r.t.T(key, untimed))
 }
 
 func (r Renderer) renderAssignees(report domain.Report) {
@@ -240,7 +333,11 @@ func (r Renderer) renderTasks(report domain.Report) {
 	}
 	shown, hidden := window(report.Tasks, r.opts.TaskLimit)
 	r.section("tasks_header", len(shown), len(report.Tasks))
-	for _, task := range shown {
+	grouped := hasReview(report)
+	for i, task := range shown {
+		if grouped && (i == 0 || shown[i-1].Role != task.Role) {
+			r.printf("\n%s%s\n", plainPrefix, r.roleHeader(report.Metrics.ByRole[task.Role]))
+		}
 		r.renderTask(task)
 	}
 	if hidden > 0 {
@@ -254,7 +351,7 @@ func (r Renderer) renderTask(task domain.Task) {
 	// The whole block takes the status color, not just the header: a blocked
 	// ticket must stand out down to its cause and fix lines.
 	block := r.withTaskColor(task)
-	block.printf("\n%s%s%s%s%s%s%s\n", bulletPrefix, task.Key, fieldSeparator, task.Status, fieldSeparator, task.TimeSpent, r.blockingMarker(task))
+	block.printf("\n%s%s%s%s%s%s%s%s\n", bulletPrefix, task.Key, fieldSeparator, task.Status, fieldSeparator, task.TimeSpent, r.ownerMarker(task), r.blockingMarker(task))
 	block.renderIndented(task.Summary)
 	if task.RootCause != "" {
 		block.renderIndented(fmt.Sprintf("%s: %s", r.t.T("root_cause"), r.concise(task.RootCause)))
@@ -262,6 +359,14 @@ func (r Renderer) renderTask(task domain.Task) {
 	if task.Correction != "" {
 		block.renderIndented(fmt.Sprintf("%s: %s", r.t.T("fix"), r.concise(task.Correction)))
 	}
+}
+
+// ownerMarker names the developer whose ticket the selection reviewed.
+func (r Renderer) ownerMarker(task domain.Task) string {
+	if !task.IsReview() {
+		return ""
+	}
+	return fieldSeparator + r.t.T("ticket_of", task.Assignee)
 }
 
 // blockingMarker justifies the red on a ticket whose status does not say

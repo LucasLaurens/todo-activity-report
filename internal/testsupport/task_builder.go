@@ -41,6 +41,16 @@ func (b *TaskBuilder) WithAssignee(assignee string) *TaskBuilder {
 	return b
 }
 
+func (b *TaskBuilder) WithAssigneeAccountID(accountID string) *TaskBuilder {
+	b.task.AssigneeAccountID = accountID
+	return b
+}
+
+func (b *TaskBuilder) WithRole(role domain.Role) *TaskBuilder {
+	b.task.Role = role
+	return b
+}
+
 func (b *TaskBuilder) WithType(taskType string) *TaskBuilder {
 	b.task.Type = taskType
 	return b

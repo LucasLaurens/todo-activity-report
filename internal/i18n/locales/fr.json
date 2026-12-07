@@ -7,8 +7,10 @@
   "total_tasks": "Tickets traités",
   "resolved": "Résolus",
   "time_logged": "Temps loggé",
-  "time_logged_as_assignee": "Temps loggé (en tant qu'assigné)",
-  "time_scope_note": "Ne compte que le temps loggué sur les tickets assignés à cette sélection : un worklog sur un ticket assigné à quelqu'un d'autre n'apparaît pas.",
+  "time_of_role_0": "dont développement",
+  "time_of_role_1": "dont revue",
+  "time_scope_note": "Revue : temps loggué ou statut changé par cette sélection sur un ticket assigné à quelqu'un d'autre.",
+  "ticket_of": "ticket de %s",
   "avg_per_task": "Moyenne / ticket",
   "mttr": "Délai moyen de résolution",
   "na": "n/a",
@@ -32,5 +34,9 @@
   "stage_resolve": "Résolution des personnes",
   "stage_fetch": "Récupération des tickets",
   "stage_metrics": "Calcul des métriques",
-  "stage_summary": "Génération de la synthèse"
+  "stage_summary": "Génération de la synthèse",
+  "role_0": "Développement",
+  "role_1": "Revue, sur les tickets d'autres devs",
+  "ticket_count_one": "%d ticket",
+  "ticket_count_many": "%d tickets"
 }

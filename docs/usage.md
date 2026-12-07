@@ -254,13 +254,13 @@ passée uniquement à commenter a besoin de `--touched` pour être visible.
 | **Répartition du temps** | temps loggué **par ticket**, du plus long au plus court, avec sa **part du total** ; les tickets touchés sans temps loggué sont seulement comptés. Bornée par `--limit` comme la liste de tickets, masquée si rien n'a été loggué |
 | **By status** | répartition par statut actuel — **l'état d'avancée** (en cours / bloqué / release / terminé…) |
 | Resolved | tickets dont la **date de résolution tombe dans la période** — un ticket résolu il y a trois mois et seulement touché aujourd'hui ne compte pas |
-| Temps loggé (en tant qu'assigné) / Moyenne | **temps réellement loggué pendant la période** (worklog), pas le cumul du ticket — et seulement sur les tickets **assignés** à la sélection (voir plus bas). Sans ciblage (`--all`), le libellé redevient « Temps loggé » |
+| Temps loggé / Moyenne | **temps réellement loggué pendant la période** (worklog) par la sélection, pas le cumul du ticket, sur ses tickets **et** ceux des autres. Avec `--user`, réparti en **développement** / **revue** (voir plus bas) dès qu'un ticket d'autrui est présent |
 | MTTR | temps moyen création → résolution, sur les **résolutions de la période** uniquement (résolutions antérieures à la création exclues) ; `n/a` si rien n'a été résolu dans la période |
 | By assignee | volume + résolus **dans la période** + temps loggué par personne |
 | By type / priority | distributions |
 | Causes racines récurrentes | causes touchant ≥2 tickets (top 5) ; masquée si aucune — les causes uniques restent visibles sous chaque ticket |
 
-### Temps loggué = worklog du jour, sur les tickets assignés
+### Temps loggué = worklog du jour, développement et revue
 
 Pour chaque ticket, le CLI appelle `GET /rest/api/3/issue/{key}/worklog` et somme
 les entrées dont la date (`started`) tombe dans la période. Si `--user` est
@@ -268,12 +268,32 @@ fourni, **seuls** les worklogs de ces personnes comptent → tu vois le temps qu
 *cette* personne a passé *ce* jour-là. Un ticket affiché à `0m` est apparu via
 un **changement de statut** (sans temps loggué ce jour), ou via `--touched`.
 
-**Le filtre s'applique deux fois** : la requête ne ramène que les tickets
-**assignés** à la personne, puis on ne garde que **ses** worklogs. Le temps
-qu'elle a loggué sur un ticket assigné à quelqu'un d'autre — une revue, un coup
-de main — **n'est donc pas compté**. D'où le libellé « Temps loggé (en tant
-qu'assigné) » et la note sous la synthèse ; pour ce temps-là, passer par `--all`
-et lire la section « Par personne ».
+Avec `--user`, la requête ramène les tickets **assignés** à la sélection qui ont
+été travaillés ce jour-là, **plus** les tickets d'autres personnes où la
+sélection a loggué du temps (`worklogAuthor`) ou changé le statut
+(`status CHANGED BY`), et mis à jour avec `--touched` (`updatedBy`).
+
+Chaque ticket reçoit un **rôle** (`Task.ClassifyFor`, domaine) :
+
+- **revue** : assigné à quelqu'un **hors** de la sélection. Sur un board où
+  l'assigné reste le développeur pendant la code review, c'est du temps passé à
+  relire son travail ;
+- **développement** : assigné à la sélection, ou sans assigné.
+
+La synthèse donne la part de chaque rôle (« dont développement / dont revue »),
+et la répartition du temps comme la liste des tickets sont découpées en deux
+sections : « Développement · N tickets · temps » puis « Revue, sur les tickets
+d'autres devs · N tickets · temps », chaque revue nommant le dev du ticket dans
+la liste. La répartition reste affichée en `--detail=brief`, les deux sections
+aussi. Sans `--user` (`--all`), tout est du développement : pas de découpage.
+« Par personne » ne compte que les tickets de la sélection, et le rôle est
+transmis à la synthèse IA pour qu'une revue ne soit jamais racontée comme un
+développement.
+
+Limites : l'auteur des merge requests n'entre pas en compte (le CLI ne lit que
+le tracker), donc un dev qui pousse sur sa MR d'un ticket réassigné à quelqu'un
+d'autre passe en revue ; avec `--no-resolve`, les termes doivent être des
+accountIds pour que la classification fonctionne.
 
 > Coût : un appel worklog par ticket (N+1). Négligeable pour un jour / un user ;
 > plus lourd sur de larges plages.

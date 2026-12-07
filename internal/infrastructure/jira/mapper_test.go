@@ -167,3 +167,20 @@ func mustPeriod(t *testing.T) domain.DateRange {
 	}
 	return period
 }
+
+func TestToTaskKeepsTheAssigneeAccountID(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	fields := `{"summary":"S","status":{"name":"Done"},"issuetype":{"name":"Bug"},"created":"2026-05-01T09:00:00.000+0000","assignee":{"accountId":"712020:ada","displayName":"Ada"}}`
+
+	// Act
+	task, err := toTask(issueDTO{Key: "HT-1", Fields: json.RawMessage(fields)}, fieldMapping{})
+
+	// Assert
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if task.AssigneeAccountID != "712020:ada" || task.Assignee != "Ada" {
+		t.Fatalf("expected the assignee id and name, got %q / %q", task.AssigneeAccountID, task.Assignee)
+	}
+}

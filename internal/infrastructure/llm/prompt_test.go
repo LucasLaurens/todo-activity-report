@@ -138,25 +138,39 @@ func TestBuildPromptTruncatesLongTaskList(t *testing.T) {
 	}
 }
 
-// A board-wide report counts everyone's time: telling the model it is the
-// assignee's time would make it narrate a false figure.
-func TestBuildPromptNamesTheTimeLikeTheReportDoes(t *testing.T) {
+// Without the role, the summary credits the person with developing a ticket
+// they only reviewed for someone else.
+func TestBuildPromptTellsDevelopmentFromReview(t *testing.T) {
 	t.Parallel()
 	// Arrange
 	period, _ := domain.ParseDateRange("2026-05-01", "2026-05-31")
-	boardWide := domain.Report{Project: "ACME", Period: period}
-	targeted := domain.Report{Project: "ACME", Period: period, Assignees: []string{"Ada"}}
-	translator := i18n.NewTranslator(i18n.French)
+	rep := domain.Report{
+		Project: "ACME",
+		Period:  period,
+		Tasks: []domain.Task{
+			{Key: "ACME-1", Summary: "Fix login", Assignee: "Ada", TimeSpent: domain.NewTimeSpent(7200)},
+			{Key: "ACME-2", Summary: "Export CSV", Assignee: "Grace", TimeSpent: domain.NewTimeSpent(1800), Role: domain.RoleReview},
+		},
+		Metrics: domain.Metrics{
+			TotalTasks:     2,
+			TotalTimeSpent: domain.NewTimeSpent(9000),
+			ByRole: []domain.RoleTime{
+				{Role: domain.RoleDevelopment, Tasks: 1, TimeSpent: domain.NewTimeSpent(7200)},
+				{Role: domain.RoleReview, Tasks: 1, TimeSpent: domain.NewTimeSpent(1800)},
+			},
+		},
+	}
 
 	// Act
-	boardPrompt := buildPrompt(boardWide, translator)
-	targetedPrompt := buildPrompt(targeted, translator)
+	prompt := buildPrompt(rep, i18n.NewTranslator(i18n.French))
 
 	// Assert
-	if strings.Contains(boardPrompt, "as assignee") {
-		t.Errorf("a board-wide prompt must not claim assignee time:\n%s", boardPrompt)
+	for _, want := range []string{"role=development", "role=review of Grace's ticket", "development 2h 00m, review 30m"} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("expected prompt to contain %q\n%s", want, prompt)
+		}
 	}
-	if !strings.Contains(targetedPrompt, "Time logged as assignee") {
-		t.Errorf("a targeted prompt must name assignee time:\n%s", targetedPrompt)
+	if strings.Contains(prompt, "as assignee") {
+		t.Fatalf("expected no assignee-only wording\n%s", prompt)
 	}
 }

@@ -85,7 +85,9 @@ func writeInstructions(b *strings.Builder) {
 	b.WriteString("do not mention them, do not count them, do not close with a sentence about them.\n")
 	b.WriteString("Each ticket may list recent comments. Use them as supporting detail to make the recap precise and accurate — ")
 	b.WriteString("fold the relevant fact into that ticket's line. Do not quote comments verbatim, do not list them, and do not invent ")
-	b.WriteString("anything not present in the data below.\n\n")
+	b.WriteString("anything not present in the data below.\n")
+	b.WriteString("Each ticket carries a role. role=review means the person only reviewed another developer's ticket ")
+	b.WriteString("(time logged or status moved on it): say they reviewed it, never that they developed or fixed it.\n\n")
 }
 
 func writeMetrics(b *strings.Builder, report domain.Report) {
@@ -93,18 +95,31 @@ func writeMetrics(b *strings.Builder, report domain.Report) {
 	fmt.Fprintf(b, "Project: %s\n", report.Project)
 	fmt.Fprintf(b, "Period: %s to %s\n", report.Period.FromString(), report.Period.ToString())
 	fmt.Fprintf(b, "Total tickets: %d (resolved %d)\n", metrics.TotalTasks, metrics.ResolvedTasks)
-	fmt.Fprintf(b, "%s: %s, average %s per ticket\n", timeLoggedLabel(report), metrics.TotalTimeSpent, metrics.AvgTimeSpent)
+	fmt.Fprintf(b, "Time logged: %s (%s), average %s per ticket\n", metrics.TotalTimeSpent, describeRoleTime(metrics.ByRole), metrics.AvgTimeSpent)
 	writeLabelCounts(b, "Status breakdown", metrics.ByStatus)
 	writeLabelCounts(b, "Top root causes", metrics.TopRootCauses)
 }
 
-// timeLoggedLabel matches the report's own label: only a report targeting
-// people counts their time as assignee.
-func timeLoggedLabel(report domain.Report) string {
-	if report.HasAssigneeFilter() {
-		return "Time logged as assignee"
+// promptRoleNames are the role names the model reads, in English like the rest
+// of the data, whatever the output locale.
+var promptRoleNames = map[domain.Role]string{
+	domain.RoleDevelopment: "development",
+	domain.RoleReview:      "review",
+}
+
+func describeRole(task domain.Task) string {
+	if task.IsReview() {
+		return fmt.Sprintf("%s of %s's ticket", promptRoleNames[domain.RoleReview], task.Assignee)
 	}
-	return "Time logged"
+	return promptRoleNames[domain.RoleDevelopment]
+}
+
+func describeRoleTime(byRole []domain.RoleTime) string {
+	parts := make([]string, 0, len(byRole))
+	for _, entry := range byRole {
+		parts = append(parts, fmt.Sprintf("%s %s", promptRoleNames[entry.Role], entry.TimeSpent))
+	}
+	return strings.Join(parts, ", ")
 }
 
 func writeLabelCounts(b *strings.Builder, title string, counts []domain.LabelCount) {
@@ -126,8 +141,8 @@ func writeTickets(b *strings.Builder, tasks []domain.Task) {
 			fmt.Fprintf(b, "  ... and %d more\n", len(tasks)-maxTasksInPrompt)
 			return
 		}
-		fmt.Fprintf(b, "  - [%s] %s | status=%s | assignee=%s | time=%s | root cause=%q | fix=%q\n",
-			task.Key, task.Summary, task.Status, task.Assignee, task.TimeSpent, task.RootCause, task.Correction)
+		fmt.Fprintf(b, "  - [%s] %s | status=%s | role=%s | time=%s | root cause=%q | fix=%q\n",
+			task.Key, task.Summary, task.Status, describeRole(task), task.TimeSpent, task.RootCause, task.Correction)
 		for _, comment := range recentComments(task.Comments) {
 			fmt.Fprintf(b, "      comment by %s: %s\n", comment.Author, oneLine(comment.Body))
 		}

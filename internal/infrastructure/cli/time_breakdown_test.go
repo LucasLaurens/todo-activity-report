@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LucasLaurens/todo-activity-report/internal/domain"
 	"github.com/LucasLaurens/todo-activity-report/internal/infrastructure/cli"
 	"github.com/LucasLaurens/todo-activity-report/internal/testsupport"
 )
@@ -98,5 +99,44 @@ func TestRenderCapsTheTimeBreakdownWithTheTaskLimit(t *testing.T) {
 	}
 	if !strings.Contains(breakdown, "1 de plus") {
 		t.Fatalf("expected the hidden count, got:\n%s", breakdown)
+	}
+}
+
+// Like the activity page, the breakdown reads as two sections: the selection's
+// own tickets first, whatever the time, then the tickets they reviewed — each
+// with its ticket count and time, so `--detail=brief` shows the split too.
+func TestRenderGroupsTheTimeBreakdownByRole(t *testing.T) {
+	t.Parallel()
+	// Arrange
+	report := buildReport(t,
+		testsupport.NewTask().WithKey("HT-1").WithTimeSpentHours(1).Build(),
+		testsupport.NewTask().WithKey("HT-2").WithTimeSpentHours(0).Build(),
+		testsupport.NewTask().WithKey("HT-3").WithAssignee("Grace Hopper").WithTimeSpentHours(4).WithRole(domain.RoleReview).Build(),
+	)
+	var buffer bytes.Buffer
+
+	// Act
+	err := cli.NewRenderer(&buffer, cli.RenderOptions{Detail: cli.DetailBrief}, fr()).Render(report)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	output := buffer.String()
+	development := strings.Index(output, "Développement · 2 tickets · 1h 00m")
+	review := strings.Index(output, "Revue, sur les tickets d'autres devs · 1 ticket · 4h 00m")
+	if development < 0 || review < 0 {
+		t.Fatalf("expected both role headers, got:\n%s", output)
+	}
+	ownRow, reviewedRow := strings.Index(output, "HT-1 "), strings.Index(output, "HT-3 ")
+	inOrder := development < ownRow && ownRow < review && review < reviewedRow
+	if !inOrder {
+		t.Fatalf("expected development rows under their header, before review, got:\n%s", output)
+	}
+	if !strings.Contains(output, "1 ticket touché sans temps loggé") {
+		t.Fatalf("expected the untimed count of the development group, got:\n%s", output)
+	}
+	if strings.Contains(output, "revue ·") {
+		t.Fatalf("expected no row prefix once grouped, got:\n%s", output)
 	}
 }

@@ -33,6 +33,7 @@ func (c MetricsCalculator) Calculate(tasks []domain.Task, period domain.DateRang
 		AvgTimeSpent:   total.DividedBy(len(tasks)),
 		MTTR:           computeMeanTimeToResolution(tasks, period),
 		ByAssignee:     groupByAssignee(tasks, period),
+		ByRole:         splitByRole(tasks),
 		TimeBreakdown:  breakdown,
 		UntimedTasks:   untimed,
 		ByStatus:       computeStatusDistribution(tasks),
@@ -80,9 +81,29 @@ func computeMeanTimeToResolution(tasks []domain.Task, period domain.DateRange) d
 	return domain.Some(sum / time.Duration(count))
 }
 
+// splitByRole sums the time and tickets of each role, in reading order.
+// O(n) time, O(1) space.
+func splitByRole(tasks []domain.Task) []domain.RoleTime {
+	result := make([]domain.RoleTime, len(domain.Roles))
+	for i, role := range domain.Roles {
+		result[i] = domain.RoleTime{Role: role, TimeSpent: domain.NewTimeSpent(0)}
+	}
+	for _, task := range tasks {
+		entry := &result[task.Role]
+		entry.Tasks++
+		entry.TimeSpent = entry.TimeSpent.Add(task.TimeSpent)
+	}
+	return result
+}
+
+// groupByAssignee only counts the selection's own tickets: a reviewed ticket
+// belongs to someone else, who would otherwise be credited with the review.
 func groupByAssignee(tasks []domain.Task, period domain.DateRange) []domain.AssigneeMetrics {
 	index := make(map[string]*domain.AssigneeMetrics)
 	for _, task := range tasks {
+		if task.IsReview() {
+			continue
+		}
 		entry, ok := index[task.Assignee]
 		if !ok {
 			entry = &domain.AssigneeMetrics{Assignee: task.Assignee, TimeSpent: domain.NewTimeSpent(0)}

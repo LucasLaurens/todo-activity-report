@@ -22,8 +22,16 @@ type TaskTime struct {
 	Key       string
 	Summary   string
 	Status    string
+	Role      Role
 	TimeSpent TimeSpent
 	Share     float64
+}
+
+// RoleTime is how much of the period went to one role, and on how many tickets.
+type RoleTime struct {
+	Role      Role
+	Tasks     int
+	TimeSpent TimeSpent
 }
 
 // Metrics is the deterministic aggregation computed from the tasks.
@@ -34,6 +42,7 @@ type Metrics struct {
 	AvgTimeSpent   TimeSpent
 	MTTR           Optional[time.Duration]
 	ByAssignee     []AssigneeMetrics
+	ByRole         []RoleTime
 	TimeBreakdown  []TaskTime
 	UntimedTasks   int
 	ByStatus       []LabelCount

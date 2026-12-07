@@ -15,6 +15,8 @@ directement depuis le tracker (Jira fourni).
   commentaire ou édition).
 - **Répartition du temps** par ticket, avancement par statut, cause racine et
   correctif, délai de résolution.
+- **Développement ou revue** : le temps passé sur ses propres tickets est
+  séparé de celui passé à relire les tickets des autres, en deux sections.
 - **Lecture en un coup d'œil** : rouge = bloqué, bleu = en cours, vert = livré,
   les bloquants d'abord.
 - **Synthèse IA** prête à lire au daily, via le CLI `claude` local (aucune clé)

@@ -222,10 +222,13 @@ func (c *Client) authHeader() string {
 	return "Basic " + encoded
 }
 
-// buildJQL scopes the query to the project, optional assignees, and the tickets
-// worked on in the window: time logged that day (worklogDate) OR a status change
-// that day (status CHANGED DURING). This captures progress across every state —
-// in progress, blocked, released, done — not just resolved tickets.
+// buildJQL scopes the query to the project and the tickets worked on in the
+// window: time logged that day (worklogDate) OR a status change that day
+// (status CHANGED DURING). This captures progress across every state — in
+// progress, blocked, released, done — not just resolved tickets.
+//
+// With assignees, it also finds their work on other people's tickets — time
+// they logged, a status they moved — which the report reads as review.
 //
 // query.IncludeTouched adds every other update of the day — comments, field
 // edits, reassignments — through the ticket's updated timestamp. It is opt-in
@@ -233,16 +236,7 @@ func (c *Client) authHeader() string {
 // one-day report it buries the tickets the person actually worked on. Jira has
 // no commentedDate field, so a day where someone only commented needs it.
 func buildJQL(query domain.Query) string {
-	clauses := []string{fmt.Sprintf("project = %s", quote(query.Project))}
-
-	if query.HasAssigneeFilter() {
-		quoted := make([]string, 0, len(query.Assignees))
-		for _, assignee := range query.Assignees {
-			quoted = append(quoted, quote(assignee))
-		}
-		clauses = append(clauses, fmt.Sprintf("assignee in (%s)", strings.Join(quoted, ", ")))
-	}
-
+	project := fmt.Sprintf("project = %s", quote(query.Project))
 	from := query.Period.FromString()
 	to := query.Period.ToString()
 	fromStart := quote(from + " 00:00")
@@ -255,9 +249,34 @@ func buildJQL(query domain.Query) string {
 	if query.IncludeTouched {
 		worked = append(worked, fmt.Sprintf("(updated >= %s AND updated <= %s)", fromStart, toEnd))
 	}
-	clauses = append(clauses, "("+strings.Join(worked, " OR ")+")")
+	workedClause := "(" + strings.Join(worked, " OR ") + ")"
+	if !query.HasAssigneeFilter() {
+		return project + " AND " + workedClause + orderByUpdated
+	}
 
-	return strings.Join(clauses, " AND ") + " ORDER BY updated DESC"
+	assignees := quoteAll(query.Assignees)
+	scopes := []string{
+		fmt.Sprintf("(assignee in (%s) AND %s)", assignees, workedClause),
+		fmt.Sprintf("(worklogAuthor in (%s) AND worklogDate >= %s AND worklogDate <= %s)", assignees, quote(from), quote(to)),
+	}
+	// CHANGED BY and updatedBy take one user each.
+	for _, assignee := range query.Assignees {
+		scopes = append(scopes, fmt.Sprintf("(status CHANGED BY %s DURING (%s, %s))", quote(assignee), fromStart, toEnd))
+		if query.IncludeTouched {
+			scopes = append(scopes, fmt.Sprintf("issue in updatedBy(%s, %s, %s)", quote(assignee), quote(from), quote(to)))
+		}
+	}
+	return project + " AND (" + strings.Join(scopes, " OR ") + ")" + orderByUpdated
+}
+
+const orderByUpdated = " ORDER BY updated DESC"
+
+func quoteAll(values []string) string {
+	quoted := make([]string, 0, len(values))
+	for _, value := range values {
+		quoted = append(quoted, quote(value))
+	}
+	return strings.Join(quoted, ", ")
 }
 
 // jqlEscaper escapes the backslash FIRST: escaping only the quote would let a
