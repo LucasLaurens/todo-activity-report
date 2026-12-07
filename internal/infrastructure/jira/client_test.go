@@ -280,13 +280,13 @@ func TestResolveReturnsAccountIDTermUnchanged(t *testing.T) {
 	})
 
 	// Act
-	accountID, err := client.Resolve(context.Background(), "712020:cde38829-9472-43d0-b093-929aeb17988d")
+	accountID, err := client.Resolve(context.Background(), "712020:00000000-0000-4000-8000-000000000001")
 
 	// Assert
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if accountID != "712020:cde38829-9472-43d0-b093-929aeb17988d" {
+	if accountID != "712020:00000000-0000-4000-8000-000000000001" {
 		t.Fatalf("expected term unchanged, got %q", accountID)
 	}
 }

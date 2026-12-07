@@ -103,7 +103,7 @@ func TestLooksLikeAccountID(t *testing.T) {
 	t.Parallel()
 	// Arrange
 	cases := map[string]bool{
-		"712020:cde38829-9472-43d0-b093-929aeb17988d": true,
+		"712020:00000000-0000-4000-8000-000000000001": true,
 		"5b10ac8d82e05b22cc7d4ef5":                    true, // 24 hex
 		"Ada Lovelace":                                false,
 		"short":                                       false,
